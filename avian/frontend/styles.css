@@ -1270,6 +1270,44 @@
     text-transform: uppercase;
   }
 
+  /* ============ Today view (?view=today) ============
+     1em on .today-sheet is 10 units of the 1080 x 1690 sheet; apt.js sets
+     it from the space there is, so everything below scales as one. */
+  .gcollage[hidden], .today[hidden] { display: none; }
+  .today-view .stage .static-head { padding: min(5.1vw, 3vh) 16px min(1.6vw, .9vh); }
+  .today-view .stage .static-head h1 {
+    font: 640 min(5vw, 2.9vh)/1.15 'Newsreader', Georgia, serif; letter-spacing: .05em;
+  }
+  /* The sheet is measured on load; a heading still gliding into place
+     would make every load come out a few pixels different. */
+  .today-view .stage .static-head, .today-view .stage .static-head h1 { transition: none; }
+  .today-view .view#v0 { padding: 0; overflow: hidden; }
+  .today { flex: 1 1 auto; min-width: 0; min-height: 0; font-family: 'Newsreader', Georgia, serif; }
+  .today-sheet { height: 100%; display: flex; flex-direction: column; text-align: center; }
+  .today-hero { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .today-pic { display: flex; align-items: center; justify-content: center; min-height: 0; }
+  .today-pic img { width: 100%; height: 100%; object-fit: contain; }
+  .today-pic img.no-art { opacity: .45; }
+  .today-hero .today-pic { flex: 1 1 0; padding: 0 9em; }
+  .today-name { flex: none; margin: 0 4.5% .1em; font-size: 9.6em; font-weight: 600; line-height: 1.15; white-space: nowrap; }
+  .today-detail { flex: none; font-size: 5em; line-height: 1.25; color: #5e5548; }
+  .today-rest { flex: none; height: 72.5em; margin-top: 3em; }
+  .today-also { margin: 0 auto; width: calc(100% - 9em); height: 7.5em; border-top: 1px solid var(--hairline); color: #5e5548; }
+  .today-also::first-line { font-size: 3.8em; line-height: 1.9; }
+  .today-grid { margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; }
+  .today-cell { overflow: hidden; }
+  .today-cell .today-pic { padding: 0 7%; }
+  .today-cell-name {
+    height: 2.15em; display: flex; align-items: center; justify-content: center;
+    font-weight: 600; line-height: 1.05; padding: 0 2%;
+  }
+  .today-cell-name span { min-width: 0; hyphens: auto; overflow-wrap: anywhere; }
+  .today-cell-detail { line-height: 1.25; color: #5e5548; font-variant-numeric: lining-nums; white-space: nowrap; }
+  .today-none { margin: auto; color: #5e5548; }
+  .today-none img { width: 46em; }
+  .today-none p { margin: .6em auto 0; max-width: 12em; font-size: 6.4em; line-height: 1.2; }
+  :root[data-theme="dark"] .today :is(.today-detail, .today-also, .today-cell-detail, .today-none) { color: var(--ink-soft); }
+
   /* No-birds state: an empty-nest illustration sits where the collage would be,
      with the status line beneath it. Fills the collage box so the frame's
      matting treats it like any other collage. */

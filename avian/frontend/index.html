@@ -10,7 +10,7 @@
 <!-- Theme before first paint, and inline styles under a strict CSP.
      Must stay the first script on the page; see boot.js. -->
 <script src="./boot.js?v=r2"></script>
-  <link rel="stylesheet" href="./styles.css?v=r194">
+  <link rel="stylesheet" href="./styles.css?v=r195">
   <link rel="stylesheet" href="./stamps.css?v=r355">
   <link rel="stylesheet" href="./stamp-batch-root.css?v=r254">
   <link rel="stylesheet" href="./stamp-batch-a.css?v=r257">
@@ -106,6 +106,8 @@
     <!-- ========== View 1 - Collage ========== -->
     <section class="view" id="v0" data-i18n-attr="aria-label:aria.birdCollage" aria-label="Bird collage">
       <div class="gcollage" id="collage"></div>
+      <!-- ?view=today draws here instead of the collage, see apt.js. -->
+      <div class="today" id="today" hidden></div>
     </section>
 
     <!-- ========== View 2 - Stats ========== -->
@@ -402,12 +404,12 @@
   <filter id="waxBirdClean" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncA type="linear" slope="1.6" intercept="-.28"/></feComponentTransfer></filter>
   <filter id="waxKeyline" x="-30%" y="-22%" width="160%" height="144%" color-interpolation-filters="sRGB"><feComponentTransfer in="SourceAlpha" result="cleanAlpha"><feFuncA type="linear" slope="2.1" intercept="-.55"/></feComponentTransfer><feMorphology in="cleanAlpha" operator="dilate" radius="1.55" result="expanded"/><feFlood flood-color="#eee9de" result="cream"/><feComposite in="cream" in2="expanded" operator="in"/></filter>
 </defs></svg>
-  <script src="./i18n.js?v=r3"></script>
+  <script src="./i18n.js?v=r4"></script>
   <script src="./stamps.js?v=r345"></script>
   <script src="./stamp-batch-root.js?v=r250"></script>
 <script src="./stamp-batch-a.js?v=r341"></script>
   <script src="./stamp-batch-b.js?v=r318"></script>
 <script src="./stamp-batch-c.js?v=r235"></script>
-<script src="./apt.js?v=r224"></script>
+<script src="./apt.js?v=r225"></script>
 </body>
 </html>

@@ -108,6 +108,10 @@
   var btns = [].slice.call(slider.querySelectorAll('button'));
   var winPick = document.getElementById('winPick');
 
+  // ?view=today, see "Today view" below. Resolved here because the titles
+  // depend on it.
+  var TODAY_VIEW = qsParam('view') === 'today';
+
   // The selected time window, in hours. Resolved this early because the
   // view titles below name it.
   var currentHours = +readLS('bird:window', '24') || 24;
@@ -132,7 +136,7 @@
     return 'title.heardAll';
   }
   function resolveViewTitles() {
-    var heard = T(titleKeyForWindow(currentHours));
+    var heard = T(TODAY_VIEW ? 'title.lastHeard' : titleKeyForWindow(currentHours));
     return [heard, heard, T('title.avianAtlas')];
   }
   var VIEW_TITLES = resolveViewTitles();
@@ -207,6 +211,9 @@
      Pi. ?lang= and ?names= already worked this way; these join them.
 
        ?view=collage|stats  pins the sheet the page opens on
+       ?view=today          the latest bird large, the rest of the day below
+       ?safetop=N           keeps the top N pixels empty, for a picture
+                            frame that covers the edge of the panel
        ?window=auto         picks the time window automatically
        ?minspecies=N        the automatic picker's threshold (default 4)
        ?chrome=off          removes every control from the screen */
@@ -219,9 +226,16 @@
   var CHROME_OFF = qsParam('chrome') === 'off';
   var VIEW_PINNED = (function () {
     var value = qsParam('view');
-    return value === 'collage' ? 0 : (value === 'stats' ? 1 : -1);
+    return value === 'collage' || value === 'today' ? 0 : (value === 'stats' ? 1 : -1);
   })();
-  var AUTO_WINDOW = qsParam('window') === 'auto';
+  // The today view has a fixed period, so there is no window to pick.
+  var AUTO_WINDOW = !TODAY_VIEW && qsParam('window') === 'auto';
+  var SAFE_TOP = (function () {
+    var n = parseInt(qsParam('safetop'), 10);
+    return (isFinite(n) && n > 0) ? Math.min(n, 400) : 0;
+  })();
+  if (SAFE_TOP) document.querySelector('.stage').style.top = SAFE_TOP + 'px';
+  if (TODAY_VIEW) document.documentElement.classList.add('today-view');
   // The ladder is the frontend's own set of windows in hours, ALL last.
   var AUTO_LADDER = [1, 12, 24, 168, 1000000];
   var AUTO_MIN = (function () {
@@ -271,7 +285,13 @@
   btns.forEach(function (b) { b.addEventListener('click', function () { go(+b.dataset.i); }); });
   // Paint the restored sheet immediately. Pre-seeding the title avoids the
   // normal cross-view title transition during the initial page load.
-  if (staticTitle) staticTitle.textContent = VIEW_TITLES[currentView];
+  // The heading belongs to this script from here on. Its data-i18n fallback
+  // has to go, or the page translation on DOMContentLoaded puts the generic
+  // "heard recently" back over it.
+  if (staticTitle) {
+    staticTitle.removeAttribute('data-i18n');
+    staticTitle.textContent = VIEW_TITLES[currentView];
+  }
   go(currentView, { persist: false });
 
   // The admin overlay's back link is intentionally stronger than ordinary
@@ -2767,6 +2787,22 @@
     return placed;
   }
 
+  // Perched by default, now and then in flight (FLY_PROB), and only if a
+  // flight render exists. Rolled once per bird and then kept.
+  function poseFor(sci) {
+    var hasFlight = !!DIMS[slugify(sci) + '-2'];
+    var pose = collagePose[sci];
+    if (pose === undefined) pose = (hasFlight && Math.random() < FLY_PROB) ? 2 : 1;
+    if (pose === 2 && !hasFlight) pose = 1;
+    collagePose[sci] = pose;
+    return pose;
+  }
+  // Reroll on re-entry: forget pose choices for species no longer shown.
+  function forgetAbsentPoses(items) {
+    var present = {}; items.forEach(function (s) { present[s.sci] = 1; });
+    Object.keys(collagePose).forEach(function (k) { if (!present[k]) delete collagePose[k]; });
+  }
+
   /* Everything that decides where the birds go: a tile per bird, sized from
      its detection count, the names planned, the spiral pack, shrink-to-fit
      and re-centring. Split out of renderCollage so the result can be kept
@@ -2785,16 +2821,9 @@
     // without dwarfing it.
     var tiles = items.map(function (s) {
       var base = slugify(s.sci);
-      var hasFlight = !!DIMS[base + '-2'];
-      // Pose: perched by default, rarely flight (FLY_PROB), and only if a
-      // flight render exists. Flight uses the <slug>-2 mask/aspect/image so
-      // the wings-spread silhouette nests correctly.
-      var pose = collagePose[s.sci];
-      if (pose === undefined) {
-        pose = (hasFlight && Math.random() < FLY_PROB) ? 2 : 1;
-        collagePose[s.sci] = pose;
-      }
-      if (pose === 2 && !hasFlight) { pose = 1; collagePose[s.sci] = 1; }
+      // Flight uses the <slug>-2 mask/aspect/image so the wings-spread
+      // silhouette nests correctly.
+      var pose = poseFor(s.sci);
       var slug = pose === 2 ? base + '-2' : base;
       var mask = loadMask(slug);
       if (!mask && pose === 2) { pose = 1; slug = base; mask = loadMask(slug); collagePose[s.sci] = 1; }
@@ -2807,9 +2836,7 @@
         score: Math.pow(Math.max(1, n), T.countExp),
       };
     }).filter(Boolean);
-    // Reroll on re-entry: forget pose choices for species no longer in window.
-    var present = {}; items.forEach(function (s) { present[s.sci] = 1; });
-    Object.keys(collagePose).forEach(function (k) { if (!present[k]) delete collagePose[k]; });
+    forgetAbsentPoses(items);
 
     // Step 2: normalise so sum(area) ≈ budget. Then floor each tile
     // at minArea so even a 1-call bird stays legible.
@@ -3269,10 +3296,168 @@
     return { rendered: items.length, mode: weights || 'hierarchy' };
   };
 
+  /* ---- Today view (?view=today) ----
+     Made for the screen in the picture frame: the bird heard last stands
+     large at the top, always in the same space, and every other bird heard
+     since midnight shares a fixed area below it - large when they are few,
+     smaller when they are many. */
+
+  // >>> today-grid  (tests/test_today_view.js extracts this block verbatim)
+  // How n birds share a w x h area: the column count that draws them
+  // largest. Each cell holds a picture, two lines of name and one line of
+  // time and count; all sizes are in the unit w and h came in.
+  function todayGrid(n, w, h, unit) {
+    var best = null;
+    for (var cols = 1; cols <= Math.max(1, n); cols++) {
+      var rowsN = Math.ceil(n / cols);
+      var cw = w / cols, ch = h / rowsN;
+      var font = Math.min(Math.max(24 * unit, Math.min(50 * unit, cw * 0.115)), ch * 0.17, cw * 0.16);
+      var pic = ch - font * 3.45 - ch * 0.03;
+      var size = Math.min(cw * 0.86 / 1.3, pic);
+      if (!best || size > best.size) {
+        best = { cols: cols, rows: rowsN, cellW: cw, cellH: ch, font: font, pic: pic, size: size };
+      }
+    }
+    return best;
+  }
+  // <<< today-grid
+
+  var todayEl = document.getElementById('today');
+  if (TODAY_VIEW) {
+    todayEl.hidden = false;
+    document.getElementById('collage').hidden = true;
+  }
+  // The large name is measured to fit, so its font has to be there first.
+  // A font that does not load must not keep the screen empty.
+  var todayFontReady = false;
+  if (TODAY_VIEW) {
+    var todayFontDone = function () {
+      if (todayFontReady) return;
+      todayFontReady = true;
+      renderToday();
+    };
+    setTimeout(todayFontDone, 4000);
+    if (document.fonts && document.fonts.load) {
+      document.fonts.load('600 40px Newsreader').then(todayFontDone, todayFontDone);
+    } else todayFontDone();
+  }
+  var todayKey = '';
+  var todaySeq = 0;
+
+  function todayNode(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+  // A bird without an illustration still counts as heard today, so it is
+  // listed with the empty nest in place of its picture.
+  function todayPicture(s) {
+    var img = todayNode('img');
+    img.alt = '';
+    if (DIMS[slugify(s.sci)]) img.src = collageImageSrc(s.sci, poseFor(s.sci), s.com);
+    else { img.src = 'nest.webp'; img.className = 'no-art'; }
+    var box = todayNode('div', 'today-pic');
+    box.appendChild(img);
+    return box;
+  }
+  function renderToday() {
+    // Nothing is drawn before the first answer: an empty nest would claim
+    // that no bird was heard when the page simply does not know yet.
+    if (!DATA || !DATA.today || !tablesReady || !todayFontReady) return;
+    var W = todayEl.clientWidth, H = todayEl.clientHeight;
+    if (!W || !H) return;
+    var items = DATA.today.species || [];
+    var key = JSON.stringify([W, H, LANG, items.map(function (s) {
+      return [s.sci, SPNAME(s), +s.n, s.last_seen];
+    })]);
+    if (key === todayKey) return;
+    todayKey = key;
+    var seq = ++todaySeq;
+    forgetAbsentPoses(items);
+
+    // Drawn for a 1080 x 1690 sheet and scaled to whatever is there.
+    var unit = Math.min(W / 1080, H / 1690);
+    var sheet = todayNode('div', 'today-sheet');
+    sheet.style.fontSize = unit * 10 + 'px';
+    if (!items.length) {
+      var none = todayNode('div', 'today-none');
+      var nest = todayNode('img');
+      nest.src = 'nest.webp'; nest.alt = '';
+      none.appendChild(nest);
+      none.appendChild(todayNode('p', '', T('today.none')));
+      sheet.appendChild(none);
+    } else {
+      var time = function (s) { return String(s.last_seen || '').slice(11, 16); };
+      var hero = todayNode('div', 'today-hero');
+      hero.appendChild(todayPicture(items[0]));
+      hero.appendChild(todayNode('div', 'today-name', SPNAME(items[0])));
+      hero.appendChild(todayNode('div', 'today-detail',
+        T('today.detail', { time: time(items[0]), n: fmtN(+items[0].n) })));
+      sheet.appendChild(hero);
+      // The area below keeps its height even when it is still empty, so
+      // the large bird never changes size or place.
+      var rest = todayNode('div', 'today-rest');
+      var others = items.slice(1);
+      if (others.length) {
+        rest.appendChild(todayNode('div', 'today-also', T('today.also')));
+        var g = todayGrid(others.length, Math.min(W - 90 * unit, 1600 * unit), 610 * unit, unit);
+        var grid = todayNode('div', 'today-grid');
+        grid.style.width = Math.ceil(g.cellW * g.cols) + 1 + 'px';
+        others.forEach(function (s) {
+          var cell = todayNode('div', 'today-cell');
+          cell.style.width = g.cellW + 'px';
+          cell.style.height = g.cellH + 'px';
+          cell.style.fontSize = g.font + 'px';
+          var pic = todayPicture(s);
+          pic.style.height = g.pic + 'px';
+          cell.appendChild(pic);
+          var name = todayNode('div', 'today-cell-name');
+          name.appendChild(todayNode('span', '', SPNAME(s)));
+          cell.appendChild(name);
+          cell.appendChild(todayNode('div', 'today-cell-detail', time(s) + ' · ' + fmtN(+s.n) + ' ×'));
+          grid.appendChild(cell);
+        });
+        rest.appendChild(grid);
+      }
+      sheet.appendChild(rest);
+    }
+
+    // The old sheet stays up until every picture of the new one is decoded,
+    // so a slow Pi never shows half a sheet. A picture that fails or hangs
+    // must not hold back the rest.
+    var ready = [].slice.call(sheet.querySelectorAll('img')).map(function (img) {
+      return img.decode ? img.decode().catch(function () { }) : null;
+    });
+    Promise.race([
+      Promise.all(ready),
+      new Promise(function (done) { setTimeout(done, 15000); })
+    ]).then(function () {
+      if (seq !== todaySeq) return; // a newer sheet is on its way
+      todayEl.textContent = '';
+      todayEl.appendChild(sheet);
+      var big = sheet.querySelector('.today-name');
+      if (big && big.scrollWidth > big.clientWidth) {
+        big.style.fontSize = 9.6 * big.clientWidth / big.scrollWidth + 'em';
+      }
+    });
+  }
+  function refreshToday() {
+    return fetchJson('./avian/api/birdnet-api.php?action=today')
+      .then(function (j) {
+        if (!j || !Array.isArray(j.species)) return;
+        if (typeof j.site_name === 'string') applySiteName(j.site_name);
+        DATA.today = j;
+        renderToday();
+      })
+      .catch(function (e) { console.warn('today fetch failed', e); });
+  }
+
   // Collage renders whatever is in DATA.recent.species. When the picker
   // changes, refreshRecent() refetches and re-renders. Empty state shows
   // the shared "no detections heard in this window" message.
   function renderCollageFromData(animate) {
+    if (TODAY_VIEW) { renderToday(); return; }
     var items = (DATA.recent && DATA.recent.species) || [];
     renderCollage(items, animate);
   }
@@ -3333,6 +3518,7 @@
     lifelist: null,     // ./avian/api/birdnet-api.php?action=lifelist (every species ever detected)
     timeseries: null,   // ./avian/api/birdnet-api.php?action=timeseries (daily + hourly aggregates)
     firstseen: null,    // ./avian/api/birdnet-api.php?action=firstseen (newest lifelist additions)
+    today: null,        // ./avian/api/birdnet-api.php?action=today (?view=today only)
     recent: null,       // ./avian/api/birdnet-api.php?action=recent&hours=N (refetched on picker change)
     statsRecent: null,  // same shape as recent, anchored by the Stats date pager
     rhythm: null,       // ./avian/api/birdnet-api.php?action=rhythm (selected pulse + prior-period average)
@@ -5700,6 +5886,8 @@
       .catch(function (e) { console.warn('recent fetch failed', e); });
   }
   function refreshAll(animate) {
+    // One small request instead of eight: nothing else is on that screen.
+    if (TODAY_VIEW) return refreshToday();
     var forHours = currentHours;
     var liveStats = hourlyDate === null;
     return Promise.all([

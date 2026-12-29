@@ -71,6 +71,10 @@
     'title.heardLast24h': 'Heard in the Last 24 Hours',
     'title.heardLast7d': 'Heard in the Last 7 Days',
     'title.heardAll': 'Birds Heard',
+    'title.lastHeard': 'Last Bird Heard',
+    'today.also': 'Also heard today',
+    'today.none': 'No bird yet today',
+    'today.detail': 'at {time} · {n} × today',
     'title.avianAtlas': 'Avian Atlas',
     'empty.window': 'no detections heard in this window',
 
@@ -275,6 +279,10 @@
     'title.heardLast24h': 'Gehört in den letzten 24 Stunden',
     'title.heardLast7d': 'Gehört in den letzten 7 Tagen',
     'title.heardAll': 'Gehörte Vögel',
+    'title.lastHeard': 'Zuletzt gehört',
+    'today.also': 'Heute auch gehört',
+    'today.none': 'Heute noch kein Vogel',
+    'today.detail': 'um {time} · {n} × heute',
     'title.avianAtlas': 'Vogel-Atlas',
     'empty.window': 'keine Erkennungen in diesem Zeitraum',
 
@@ -477,6 +485,10 @@
     'title.heardLast24h': 'Entendus durant les 24 dernières heures',
     'title.heardLast7d': 'Entendus durant les 7 derniers jours',
     'title.heardAll': 'Oiseaux entendus',
+    'title.lastHeard': 'Dernier oiseau entendu',
+    'today.also': 'Aussi entendus aujourd\u2019hui',
+    'today.none': 'Pas encore d\u2019oiseau aujourd\u2019hui',
+    'today.detail': 'à {time} · {n} × aujourd\u2019hui',
     'title.avianAtlas': 'Atlas des oiseaux',
     'empty.window': 'aucune détection sur cette période',
 

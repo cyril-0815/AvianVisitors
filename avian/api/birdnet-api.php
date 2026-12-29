@@ -421,6 +421,27 @@ switch ($action) {
         break;
     }
 
+    case 'today': {
+        // Everything ?view=today draws: one row per species heard on the
+        // station's calendar day, i.e. since 00:00 and not over the last 24
+        // hours, the latest first. One statement; `recent` would cost an
+        // extra query per species for a recording this view never plays.
+        $ctx = dateContext($db);
+        $rs = rows($db,
+          "SELECT Sci_Name AS sci, Com_Name AS com, COUNT(*) AS n, "
+        . "       MAX(Date||' '||Time) AS last_seen "
+        . "FROM detections WHERE Date = :d "
+        . "GROUP BY Sci_Name ORDER BY last_seen DESC, n DESC, sci ASC",
+          [':d' => $ctx['date']]
+        );
+        avian_json([
+            'date' => $ctx['date'], 'station_date' => $ctx['today'],
+            'is_today' => $ctx['is_today'], 'species' => $rs,
+            'site_name' => publicSiteName($CONF_PATH), 'as_of' => date('c')
+        ]);
+        break;
+    }
+
     case 'windowcounts': {
         // How many distinct species sit inside each of the frontend's time
         // windows, and nothing else. The kiosk display (?window=auto) has no
