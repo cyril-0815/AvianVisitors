@@ -87,6 +87,26 @@ def analyzeAudioData(chunks, overlap, lat, lon, week):
     return labeled, predicted_species_list
 
 
+def human_confidence(conf):
+    """Confidence a human sound needs before it counts, 0 for any rank hit.
+
+    Anything unusable falls back to 0, the strict filter: a typo in the
+    config must never be what switches the privacy filter off.
+    """
+    # SectionProxy.getfloat() cannot take a fallback here, PHPConfigParser
+    # strips the value before the fallback applies.
+    if 'PRIVACY_CONFIDENCE' not in conf:
+        return 0.0
+    try:
+        value = conf.getfloat('PRIVACY_CONFIDENCE')
+    except ValueError:
+        value = -1.0
+    if not 0.0 <= value <= 1.0:
+        log.warning('PRIVACY_CONFIDENCE must be between 0 and 1, using the strict human filter')
+        return 0.0
+    return value
+
+
 def filter_humans(predictions):
     conf = get_settings()
     priv_thresh = conf.getfloat('PRIVACY_THRESHOLD')
@@ -99,17 +119,20 @@ def filter_humans(predictions):
     except ValueError:
         pass
 
+    min_confidence = human_confidence(conf)
+
     # mask for humans
     human_mask = [False] * len(predictions)
     for i, prediction in enumerate(predictions):
         for p in prediction[:human_cutoff]:
-            if 'Human' in p[0]:
+            if 'Human' in p[0] and p[1] >= min_confidence:
                 human_mask[i] = True
                 break
 
-    # mask for predictions that have a human neighbour
+    # mask for predictions that have a human neighbour. Only for the strict
+    # filter: with a confidence set, a voice costs its own chunk and no more.
     human_neighbour_mask = [False] * len(predictions)
-    for i, _ in enumerate(human_mask):
+    for i, _ in enumerate(human_mask if min_confidence == 0 else []):
         if i != 0 and human_mask[i - 1]:
             human_neighbour_mask[i] = True
         if i != len(human_mask) - 1 and human_mask[i + 1]:

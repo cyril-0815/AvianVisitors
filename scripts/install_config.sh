@@ -229,6 +229,15 @@ CHANNELS=2
 
 PRIVACY_THRESHOLD=0
 
+## PRIVACY_CONFIDENCE relaxes that filter. At 0 any human sound within the
+## PRIVACY_THRESHOLD range drops the audio chunk and the chunks before and
+## after it, however faint the match. With a value above 0 a human sound only
+## counts from that confidence on, and only its own chunk is dropped. Saved
+## clips can then contain voices.
+## Valid range: 0-1
+
+PRIVACY_CONFIDENCE=0
+
 ## RECORDING_LENGTH sets the length of the recording that BirdNET-Lite will
 ## analyze.
 

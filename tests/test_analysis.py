@@ -5,7 +5,8 @@ from unittest.mock import patch
 from scripts.utils.analysis import run_analysis
 from scripts.utils.classes import ParseFileName
 from tests.helpers import TESTDATA, Settings
-from scripts.utils.analysis import filter_humans
+from scripts.utils.analysis import filter_humans, human_confidence
+from scripts.utils.helpers import PHPConfigParser
 
 
 class TestRunAnalysis(unittest.TestCase):
@@ -193,6 +194,67 @@ class TestFilterHumans(unittest.TestCase):
 
         # Assertions
         self.assertEqual(result, expected)
+
+    @patch('scripts.utils.helpers._load_settings')
+    def test_filter_humans_confidence_keeps_faint_human(self, mock_load_settings):
+        settings = Settings.with_defaults()
+        settings['PRIVACY_CONFIDENCE'] = '0.8'
+        mock_load_settings.return_value = settings
+
+        # A faint human match next to a clear bird
+        detections = [
+            [('Bird_A', 0.9), ('Bird_B', 0.8)],
+            [('Bird_C', 0.9), ('Human vocal', 0.79)],
+            [('Human non-vocal', 0.3), ('Bird_D', 0.2)]
+        ]
+
+        self.assertEqual(filter_humans(detections), detections)
+
+    @patch('scripts.utils.helpers._load_settings')
+    def test_filter_humans_confidence_drops_only_the_human_chunk(self, mock_load_settings):
+        settings = Settings.with_defaults()
+        settings['PRIVACY_CONFIDENCE'] = '0.8'
+        mock_load_settings.return_value = settings
+
+        detections = [
+            [('Bird_A', 0.9), ('Bird_B', 0.8)],
+            [('Bird_C', 0.95), ('Human vocal', 0.8)],
+            [('Bird_D', 0.9), ('Bird_E', 0.8)]
+        ]
+
+        expected = [
+            [('Bird_A', 0.9), ('Bird_B', 0.8)],
+            [('Human_Human', 0.0)],
+            [('Bird_D', 0.9), ('Bird_E', 0.8)]
+        ]
+
+        self.assertEqual(filter_humans(detections), expected)
+
+    @patch('scripts.utils.helpers._load_settings')
+    def test_filter_humans_unusable_confidence_stays_strict(self, mock_load_settings):
+        detections = [
+            [('Bird_A', 0.9), ('Bird_B', 0.8)],
+            [('Bird_C', 0.9), ('Human vocal', 0.01)]
+        ]
+        strict = [[('Human_Human', 0.0)], [('Human_Human', 0.0)]]
+
+        for value in ('0', '', 'high', '80', '-1', 'nan'):
+            with self.subTest(value=value):
+                settings = Settings.with_defaults()
+                settings['PRIVACY_CONFIDENCE'] = value
+                mock_load_settings.return_value = settings
+                self.assertEqual(filter_humans(detections), strict)
+
+    def test_human_confidence_reads_the_real_config_format(self):
+        # The station parses birdnet.conf, not the dict used above. A station
+        # without the key must keep the strict filter and must not crash.
+        for line, expected in (('', 0.0), ('PRIVACY_CONFIDENCE=0.8\n', 0.8),
+                               ('PRIVACY_CONFIDENCE="0.8"\n', 0.8), ('PRIVACY_CONFIDENCE=\n', 0.0)):
+            with self.subTest(line=line):
+                parser = PHPConfigParser(interpolation=None)
+                parser.optionxform = lambda option: option
+                parser.read_string('[top]\nPRIVACY_THRESHOLD=0\n' + line)
+                self.assertEqual(human_confidence(parser['top']), expected)
 
 
 if __name__ == '__main__':
